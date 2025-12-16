@@ -1,0 +1,23 @@
+# Node chung cho cả backend + frontend
+node_modules/
+npm-debug.log*
+yarn.lock
+package-lock.json
+
+# Env
+.env
+.env.*
+*.env
+
+# Hardhat artifacts, cache
+blockchain/artifacts/
+blockchain/cache/
+
+# Next.js build
+frontend/.next/
+frontend/out/
+frontend/.turbo/
+
+# Frontend env
+frontend/.env.local
+frontend/.env.*
