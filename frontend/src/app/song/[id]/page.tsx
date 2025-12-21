@@ -1,12 +1,13 @@
 "use client";
 
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { ConnectButton, TransactionButton, useActiveAccount, useReadContract } from "thirdweb/react";
-import { prepareContractCall, readContract } from "thirdweb";
-import { client, chain } from "@/lib/thirdweb";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { TransactionButton, useActiveAccount, useReadContract } from "thirdweb/react";
+import { prepareContractCall } from "thirdweb";
 import { contract } from "@/lib/contract";
 import Link from "next/link";
+import { useToast } from "@/contexts/ToastContext";
+import { DEMO_DURATION_SECONDS } from "@/hooks/useSongPermissions";
 
 type Song = {
   id: bigint;
@@ -18,16 +19,14 @@ type Song = {
   salesCount: bigint;
 };
 
-type Comment = {
-  commenter: string;
-  content: string;
-  timestamp: bigint;
-};
-
 export default function SongPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const account = useActiveAccount();
+  const { showToast } = useToast();
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const [demoEnded, setDemoEnded] = useState(false);
+
   const songId = useMemo(() => {
     try {
       return BigInt(params.id);
@@ -39,30 +38,44 @@ export default function SongPage() {
   const {
     data: songData,
     isLoading: loadingSong,
+    refetch: refetchSong,
   } = useReadContract({
     contract,
     method: "songs",
     params: [songId ?? 0n],
   });
 
-  const {
-    data: commentsData,
-    refetch: refetchComments,
-  } = useReadContract({
-    contract,
-    method: "getSongComments",
-    params: [songId ?? 0n],
-  });
-
-  const { data: canComment } = useReadContract({
+  // Check if user has purchased
+  const { data: hasPurchased, refetch: refetchPurchased } = useReadContract({
     contract,
     method: "hasUserPurchased",
-    params: [songId ?? 0n, account?.address ?? "0x0000000000000000000000000000000000000000"],
+    params: songId && account?.address
+      ? [songId, account.address]
+      : undefined,
   });
 
   const [song, setSong] = useState<Song | null>(null);
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [content, setContent] = useState("");
+  const isPurchased = Boolean(hasPurchased);
+  const isCreator = account?.address && song?.creator.toLowerCase() === account.address.toLowerCase();
+
+  // Handle demo mode - pause at 20 seconds
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || isPurchased) return;
+
+    const handleTimeUpdate = () => {
+      if (audio.currentTime >= DEMO_DURATION_SECONDS) {
+        audio.pause();
+        setDemoEnded(true);
+        showToast("Demo đã hết. Mua bài hát để nghe đầy đủ!", "info");
+      }
+    };
+
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    return () => {
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+    };
+  }, [isPurchased, showToast]);
 
   useEffect(() => {
     if (!songData || songId === null) return;
@@ -82,22 +95,6 @@ export default function SongPage() {
     }
   }, [songData, songId]);
 
-  useEffect(() => {
-    if (!commentsData) return;
-    try {
-      const list = (commentsData as any[]).map((c) => ({
-        commenter: (c.commenter ?? c[0]) as string,
-        content: (c.content ?? c[1]) as string,
-        timestamp: BigInt(c.timestamp ?? c[2] ?? 0n),
-      })) as Comment[];
-      setComments(list);
-    } catch (e) {
-      console.error("Parse comments error", e);
-    }
-  }, [commentsData]);
-
-  const canPost =
-    !!account?.address && !!content.trim() && Boolean(canComment as boolean | undefined);
 
   if (!songId) {
     return (
@@ -148,9 +145,9 @@ export default function SongPage() {
       )}
 
         {song && (
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+        <div className="max-w-2xl mx-auto">
           {/* Song Info Card */}
-            <div className="space-y-6">
+          <div className="space-y-6">
             <div className="rounded-3xl overflow-hidden border border-slate-800/50 bg-[#2a2a2a] shadow-2xl">
               <div className="relative aspect-square bg-slate-800">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -160,6 +157,21 @@ export default function SongPage() {
                     className="h-full w-full object-cover"
                   />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+
+                {/* Badge: CREATOR for created songs, LICENSED for purchased songs, DEMO for others */}
+                {!isPurchased ? (
+                  <div className="absolute top-4 left-4 z-10 px-3 py-1 rounded-lg text-sm font-bold bg-yellow-500/90 text-black">
+                    DEMO 20s
+                  </div>
+                ) : isCreator ? (
+                  <div className="absolute top-4 left-4 z-10 px-3 py-1 rounded-lg text-sm font-bold bg-emerald-500/90 text-white">
+                    CREATOR
+                  </div>
+                ) : (
+                  <div className="absolute top-4 left-4 z-10 px-3 py-1 rounded-lg text-sm font-bold bg-blue-500/90 text-white">
+                    LICENSED
+                  </div>
+                )}
                 </div>
               <div className="p-6 space-y-4">
                 <div>
@@ -184,14 +196,77 @@ export default function SongPage() {
                   </div>
                 </div>
 
+                {/* Audio Player with Demo Warning */}
+                <div className="space-y-2">
                   <audio
+                    ref={audioRef}
                     controls
                     src={song.audioUrl}
-                  className="w-full mt-4 rounded-xl"
+                    className="w-full rounded-xl"
                   />
+                  {!isPurchased && (
+                    <div className="flex items-center gap-2 text-yellow-400 text-xs">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/>
+                      </svg>
+                      <span>Bạn chỉ có thể nghe {DEMO_DURATION_SECONDS} giây demo. Mua để nghe đầy đủ.</span>
+                    </div>
+                  )}
+                  {demoEnded && !isPurchased && (
+                    <div className="rounded-lg bg-yellow-500/20 border border-yellow-500/50 px-3 py-2 text-center">
+                      <span className="text-yellow-400 text-sm font-medium">Demo đã hết! Mua bài hát để nghe đầy đủ.</span>
+                    </div>
+                  )}
+                </div>
 
+                {/* Actions */}
+                {isPurchased ? (
+                  <div className="space-y-3">
+                    <div className={`rounded-lg px-4 py-3 text-center ${
+                      isCreator
+                        ? 'bg-emerald-500/20 border border-emerald-500/40'
+                        : 'bg-blue-500/20 border border-blue-500/40'
+                    }`}>
+                      <span className={`font-bold ${
+                        isCreator ? 'text-emerald-400' : 'text-blue-400'
+                      }`}>
+                        {isCreator ? '✓ Creator' : '✓ Licensed'}
+                      </span>
+                    </div>
+                    {/* Download Button */}
+                    <button
+                      onClick={async () => {
+                        try {
+                          showToast("Đang tải xuống...", "info");
+                          const response = await fetch(song.audioUrl);
+                          const blob = await response.blob();
+                          const url = window.URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `${song.title || `song-${song.id}`}.mp3`;
+                          document.body.appendChild(a);
+                          a.click();
+                          window.URL.revokeObjectURL(url);
+                          document.body.removeChild(a);
+                          showToast("Tải xuống thành công!", "success");
+                        } catch (error) {
+                          console.error("Download error:", error);
+                          showToast("Lỗi khi tải xuống", "error");
+                        }
+                      }}
+                      className="w-full rounded-xl bg-blue-500/20 border border-blue-500/40 px-6 py-4 text-base font-bold text-blue-300 hover:bg-blue-500/30 transition-all flex items-center justify-center gap-2"
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                        <polyline points="7 10 12 15 17 10"/>
+                        <line x1="12" y1="15" x2="12" y2="3"/>
+                      </svg>
+                      Download
+                    </button>
+                  </div>
+                ) : (
                   <TransactionButton
-                  className="mt-4 w-full rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-6 py-4 text-base font-bold text-white transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50"
+                    className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-6 py-4 text-base font-bold text-white transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50"
                     transaction={() =>
                       prepareContractCall({
                         contract,
@@ -200,107 +275,16 @@ export default function SongPage() {
                         value: song.price,
                       })
                     }
-                    onTransactionConfirmed={async () => {
-                      await refetchComments();
-                    }}
-                  >
-                  🛒 Purchase Song
-                  </TransactionButton>
-                </div>
-            </div>
-          </div>
-
-          {/* Comments Section */}
-          <div className="rounded-3xl bg-[#2a2a2a] border border-slate-800/50 p-6 flex flex-col shadow-xl max-h-[800px]">
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-bold">Comments</h2>
-              <div className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30">
-                <span className="text-sm font-bold text-emerald-400">{comments.length}</span>
-              </div>
-            </div>
-
-            <div className="flex-1 overflow-y-auto space-y-3 mb-4 pr-2">
-                {comments.length === 0 ? (
-                <div className="text-center py-12">
-                  <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/50 mb-4">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                    </svg>
-                  </div>
-                  <p className="text-slate-500">No comments yet. Be the first!</p>
-                </div>
-                ) : (
-                  comments.map((c, idx) => {
-                    const shortAddr = `${c.commenter.slice(0, 6)}...${c.commenter.slice(-4)}`;
-                    const date = new Date(Number(c.timestamp) * 1000);
-                    return (
-                      <div
-                        key={`${c.commenter}-${idx}-${c.timestamp.toString()}`}
-                      className="rounded-xl border border-slate-700/50 bg-[#1a1a1a] p-4 hover:bg-[#252525] transition-colors"
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="h-10 w-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
-                          {c.commenter.slice(2, 4).toUpperCase()}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs font-mono text-slate-400">{shortAddr}</span>
-                            <span className="text-[10px] text-slate-500">
-                            {date.toLocaleDateString()} {date.toLocaleTimeString()}
-                          </span>
-                        </div>
-                          <p className="text-sm text-slate-200 whitespace-pre-wrap break-words">
-                          {c.content}
-                        </p>
-                        </div>
-                      </div>
-                      </div>
-                    );
-                  })
-                )}
-              </div>
-
-            <div className="border-t border-slate-700/50 pt-4 space-y-3">
-                {!account?.address ? (
-                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3">
-                  <p className="text-xs text-amber-400 font-medium">
-                    ⚠️ Connect your wallet to comment.
-                  </p>
-                </div>
-                ) : !canComment ? (
-                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3">
-                  <p className="text-xs text-amber-400 font-medium">
-                    🔒 Purchase this song to leave a comment.
-                  </p>
-                </div>
-                ) : null}
-              <div className="flex items-end gap-3">
-                  <textarea
-                  rows={3}
-                  className="flex-1 rounded-xl bg-[#1a1a1a] border border-slate-700/50 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-emerald-500/50 resize-none transition-all"
-                  placeholder="Write a comment..."
-                    value={content}
-                    onChange={(e) => setContent(e.target.value)}
-                  />
-                  <TransactionButton
-                  className="rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-3 text-sm font-bold text-white transition-all shadow-lg shadow-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
-                    disabled={!canPost}
-                    transaction={() =>
-                      prepareContractCall({
-                        contract,
-                        method: "addComment",
-                        params: [songId!, content],
-                      })
-                    }
                     onTransactionConfirmed={() => {
-                      setContent("");
-                      refetchComments();
+                      refetchSong();
+                      refetchPurchased();
+                      showToast("Mua thành công! Bạn có thể nghe đầy đủ và tải xuống.", "success");
                     }}
                   >
-                  Send
+                    🛒 Purchase Song
                   </TransactionButton>
+                )}
                 </div>
-              </div>
             </div>
           </div>
         )}

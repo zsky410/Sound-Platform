@@ -1,11 +1,12 @@
 "use client";
 
-import { useActiveAccount, useReadContract } from "thirdweb/react";
+import { useActiveAccount, useReadContract, TransactionButton } from "thirdweb/react";
 import { contract } from "@/lib/contract";
 import { useEffect, useMemo, useState } from "react";
-import { readContract } from "thirdweb";
+import { readContract, prepareContractCall } from "thirdweb";
 import { usePlayer } from "@/contexts/PlayerContext";
 import { useFavourites } from "@/contexts/FavouriteContext";
+import { useToast } from "@/contexts/ToastContext";
 
 type Song = {
   id: bigint;
@@ -33,9 +34,25 @@ type RawSongData =
     }
   | (bigint | string | number | boolean | undefined)[]; // Tuple format
 
-function SongGrid({ title, songs }: { title: string; songs: Song[] }) {
+function SongGrid({
+  title,
+  songs,
+  isCreatedSection = false,
+  onDelete,
+}: {
+  title: string;
+  songs: Song[];
+  isCreatedSection?: boolean;
+  onDelete?: () => void;
+}) {
   const { playSong } = usePlayer();
   const { toggleFavourite, isFavourite } = useFavourites();
+  const { showToast } = useToast();
+  const account = useActiveAccount();
+
+  // State for delete confirmation modal
+  const [deleteSongId, setDeleteSongId] = useState<bigint | null>(null);
+  const [deleteSongTitle, setDeleteSongTitle] = useState<string>("");
 
   return (
     <section className="mt-10">
@@ -100,7 +117,13 @@ function SongGrid({ title, songs }: { title: string; songs: Song[] }) {
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
+                      const wasFavourite = isFavourite(songIdStr);
                       toggleFavourite(songIdStr);
+                      if (!wasFavourite) {
+                        showToast("Đã thêm vào yêu thích", "success");
+                      } else {
+                        showToast("Đã xóa khỏi yêu thích", "info");
+                      }
                     }}
                     className="absolute top-2 right-2 z-10 h-8 w-8 flex items-center justify-center rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm transition-all"
                   >
@@ -117,17 +140,38 @@ function SongGrid({ title, songs }: { title: string; songs: Song[] }) {
                     </svg>
                   </button>
 
+                  {/* Badge: CREATOR for created songs, LICENSED for purchased songs */}
+                  {isCreatedSection ? (
+                    <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/90 text-white">
+                      CREATOR
+                    </div>
+                  ) : (
+                    <div className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-500/90 text-white">
+                      LICENSED
+                    </div>
+                  )}
+
                   {/* Play Button Overlay */}
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/50 transition-all flex items-center justify-center">
                     <button
                       onClick={() =>
-                        playSong({
-                          id: song.id,
-                          title: song.title || `Song #${song.id.toString()}`,
-                          creator: song.creator,
-                          audioUrl: song.audioUrl,
-                          coverUrl: song.coverUrl,
-                        })
+                        playSong(
+                          {
+                            id: song.id,
+                            title: song.title || `Song #${song.id.toString()}`,
+                            creator: song.creator,
+                            audioUrl: song.audioUrl,
+                            coverUrl: song.coverUrl,
+                          },
+                          songs.map((s) => ({
+                            id: s.id,
+                            title: s.title || `Song #${s.id.toString()}`,
+                            creator: s.creator,
+                            audioUrl: s.audioUrl,
+                            coverUrl: s.coverUrl,
+                          })),
+                          true // hasLicense - profile songs are always owned
+                        )
                       }
                       className="h-16 w-16 flex items-center justify-center rounded-full bg-emerald-500 hover:bg-emerald-400 shadow-2xl opacity-0 group-hover:opacity-100 transform scale-75 group-hover:scale-100 transition-all"
                     >
@@ -170,10 +214,200 @@ function SongGrid({ title, songs }: { title: string; songs: Song[] }) {
                       </div>
                     </div>
                   </div>
+
+                  {/* Actions - all buttons in one row */}
+                  <div className="flex items-stretch gap-2">
+                    {/* Status badge */}
+                    <div
+                      className={`flex-1 rounded-lg px-3 py-2 flex items-center justify-center ${
+                        isCreatedSection
+                          ? "bg-emerald-500/20 border border-emerald-500/40"
+                          : "bg-blue-500/20 border border-blue-500/40"
+                      }`}
+                    >
+                      <span
+                        className={`text-xs font-bold uppercase tracking-wider ${
+                          isCreatedSection
+                            ? "text-emerald-300"
+                            : "text-blue-300"
+                        }`}
+                      >
+                        {isCreatedSection ? "✓ Creator" : "✓ Licensed"}
+                      </span>
+                    </div>
+                    {/* Download Button */}
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          showToast("Đang tải xuống...", "info");
+                          const response = await fetch(song.audioUrl);
+                          const blob = await response.blob();
+                          const url = window.URL.createObjectURL(blob);
+                          const a = document.createElement("a");
+                          a.href = url;
+                          a.download = `${song.title || `song-${song.id}`}.mp3`;
+                          document.body.appendChild(a);
+                          a.click();
+                          window.URL.revokeObjectURL(url);
+                          document.body.removeChild(a);
+                          showToast("Tải xuống thành công!", "success");
+                        } catch (error) {
+                          console.error("Download error:", error);
+                          showToast("Lỗi khi tải xuống", "error");
+                        }
+                      }}
+                      className="rounded-lg bg-blue-500/20 border border-blue-500/40 px-3 py-2 hover:bg-blue-500/30 transition-all flex items-center justify-center"
+                      title="Download"
+                    >
+                      <svg
+                        width="16"
+                        height="16"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        className="text-blue-300"
+                      >
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                        <polyline points="7 10 12 15 17 10" />
+                        <line x1="12" y1="15" x2="12" y2="3" />
+                      </svg>
+                    </button>
+                    {/* Delete Button - only for creator section */}
+                    {isCreatedSection &&
+                      account?.address &&
+                      song.creator.toLowerCase() ===
+                        account.address.toLowerCase() && (
+                        <>
+                          {/* Delete button for songs with sales (shows error) */}
+                          {song.salesCount > BigInt(0) && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                showToast(
+                                  "Không thể xóa bài hát đã có người mua!",
+                                  "error"
+                                );
+                              }}
+                              className="rounded-lg bg-red-500/20 border border-red-500/40 px-3 py-2 hover:bg-red-500/30 transition-all flex items-center justify-center"
+                              title="Delete"
+                            >
+                              <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                className="text-red-300"
+                              >
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                <line x1="10" y1="11" x2="10" y2="17" />
+                                <line x1="14" y1="11" x2="14" y2="17" />
+                              </svg>
+                            </button>
+                          )}
+                          {/* Delete Button for songs without sales - shows confirmation */}
+                          {song.salesCount === BigInt(0) && (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeleteSongId(song.id);
+                                setDeleteSongTitle(song.title || `Song #${song.id.toString()}`);
+                              }}
+                              className="rounded-lg bg-red-500/20 border border-red-500/40 px-3 py-2 hover:bg-red-500/30 transition-all flex items-center justify-center"
+                              title="Delete"
+                            >
+                              <svg
+                                width="16"
+                                height="16"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                className="text-red-300"
+                              >
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                                <line x1="10" y1="11" x2="10" y2="17" />
+                                <line x1="14" y1="11" x2="14" y2="17" />
+                              </svg>
+                            </button>
+                          )}
+                        </>
+                      )}
+                  </div>
                 </div>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteSongId !== null && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl p-6 max-w-md w-full mx-4 shadow-2xl">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="h-12 w-12 rounded-full bg-red-500/20 flex items-center justify-center">
+                <svg
+                  width="24"
+                  height="24"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  className="text-red-400"
+                >
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <line x1="10" y1="11" x2="10" y2="17" />
+                  <line x1="14" y1="11" x2="14" y2="17" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="text-lg font-bold text-white">Xác nhận xóa</h3>
+                <p className="text-sm text-slate-400">Hành động này không thể hoàn tác</p>
+              </div>
+            </div>
+
+            <p className="text-slate-300 mb-6">
+              Bạn có chắc chắn muốn xóa bài hát <span className="font-bold text-white">&quot;{deleteSongTitle}&quot;</span> không?
+            </p>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => {
+                  setDeleteSongId(null);
+                  setDeleteSongTitle("");
+                }}
+                className="flex-1 rounded-lg border border-slate-600 bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-300 hover:bg-slate-700 transition-all"
+              >
+                Hủy
+              </button>
+              <TransactionButton
+                unstyled
+                className="flex-1 rounded-lg bg-red-600 hover:bg-red-500 px-4 py-2.5 text-sm font-bold text-white transition-all"
+                transaction={() =>
+                  prepareContractCall({
+                    contract,
+                    method: "deleteSong",
+                    params: [deleteSongId],
+                  })
+                }
+                onTransactionConfirmed={() => {
+                  showToast("Đã xóa bài hát thành công!", "success");
+                  setDeleteSongId(null);
+                  setDeleteSongTitle("");
+                  onDelete?.();
+                }}
+              >
+                Xóa bài hát
+              </TransactionButton>
+            </div>
+          </div>
         </div>
       )}
     </section>
@@ -182,8 +416,9 @@ function SongGrid({ title, songs }: { title: string; songs: Song[] }) {
 
 export default function ProfilePage() {
   const account = useActiveAccount();
+  const { favourites } = useFavourites();
 
-  const { data: songs } = useReadContract({
+  const { data: songs, refetch: refetchSongs } = useReadContract({
     contract,
     method: "getAllSongs",
     params: [],
@@ -284,6 +519,15 @@ export default function ProfilePage() {
     return parsedSongs.filter((s) => s.creator.toLowerCase() === addr);
   }, [account, parsedSongs]);
 
+  // Favourite songs
+  const favouriteSongs = useMemo(() => {
+    if (favourites.size === 0 || parsedSongs.length === 0) {
+      return [];
+    }
+    const favouriteIds = Array.from(favourites);
+    return parsedSongs.filter((s) => favouriteIds.includes(s.id.toString()));
+  }, [favourites, parsedSongs]);
+
   // Keep useEffect for async operations (purchasedSongs)
   useEffect(() => {
     if (!account?.address || parsedSongs.length === 0) {
@@ -311,7 +555,14 @@ export default function ProfilePage() {
 
         if (cancelled) return;
 
-        const purchased = parsedSongs.filter((_, i) => checks[i]);
+        // Filter out created songs from purchased songs to avoid double counting
+        const userAddr = account.address.toLowerCase();
+        const purchased = parsedSongs.filter((song, i) => {
+          // Exclude songs created by the user
+          if (song.creator.toLowerCase() === userAddr) return false;
+          // Only include songs that were actually purchased
+          return checks[i];
+        });
         setPurchasedSongs(purchased);
       } catch (e) {
         console.error("Profile hasUserPurchased failed", e);
@@ -367,9 +618,24 @@ export default function ProfilePage() {
           <SongCollectorSummary
             createdCount={createdSongs.length}
             purchasedCount={purchasedSongs.length}
+            favouriteCount={favouriteSongs.length}
           />
-          <SongGrid title="Songs You Created" songs={createdSongs} />
-          <SongGrid title="Songs You Purchased" songs={purchasedSongs} />
+          <SongGrid
+            title="Songs You Created"
+            songs={createdSongs}
+            isCreatedSection={true}
+            onDelete={refetchSongs}
+          />
+          <SongGrid
+            title="Songs You Purchased"
+            songs={purchasedSongs}
+            isCreatedSection={false}
+          />
+          <SongGrid
+            title="Favourite Songs"
+            songs={favouriteSongs}
+            isCreatedSection={false}
+          />
         </>
       )}
     </div>
@@ -379,9 +645,14 @@ export default function ProfilePage() {
 type SummaryProps = {
   createdCount: number;
   purchasedCount: number;
+  favouriteCount: number;
 };
 
-function SongCollectorSummary({ createdCount, purchasedCount }: SummaryProps) {
+function SongCollectorSummary({
+  createdCount,
+  purchasedCount,
+  favouriteCount,
+}: SummaryProps) {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
       <div className="rounded-2xl bg-gradient-to-br from-emerald-500/20 to-emerald-600/10 border border-emerald-500/30 p-6 shadow-lg shadow-emerald-500/10 hover:shadow-emerald-500/20 transition-all">
@@ -436,6 +707,29 @@ function SongCollectorSummary({ createdCount, purchasedCount }: SummaryProps) {
         </div>
       </div>
 
+      <div className="rounded-2xl bg-gradient-to-br from-red-500/20 to-red-600/10 border border-red-500/30 p-6 shadow-lg shadow-red-500/10 hover:shadow-red-500/20 transition-all">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-xs uppercase tracking-wider text-red-400 font-bold mb-2">
+              Favourites
+            </p>
+            <p className="text-4xl font-bold text-white">{favouriteCount}</p>
+            <p className="text-xs text-slate-400 mt-1">Liked songs</p>
+          </div>
+          <div className="h-12 w-12 rounded-xl bg-red-500/20 flex items-center justify-center">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              className="text-red-400"
+            >
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
       <div className="rounded-2xl bg-gradient-to-br from-cyan-500/20 to-cyan-600/10 border border-cyan-500/30 p-6 shadow-lg shadow-cyan-500/10 hover:shadow-cyan-500/20 transition-all">
         <div className="flex items-start justify-between">
           <div>
@@ -459,35 +753,6 @@ function SongCollectorSummary({ createdCount, purchasedCount }: SummaryProps) {
             >
               <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
               <polyline points="9 22 9 12 15 12 15 22" />
-            </svg>
-          </div>
-        </div>
-      </div>
-
-      <div className="rounded-2xl bg-gradient-to-br from-amber-500/20 to-amber-600/10 border border-amber-500/30 p-6 shadow-lg shadow-amber-500/10 hover:shadow-amber-500/20 transition-all">
-        <div className="flex items-start justify-between">
-          <div>
-            <p className="text-xs uppercase tracking-wider text-amber-400 font-bold mb-2">
-              Activity
-            </p>
-            <p className="text-4xl font-bold text-white">
-              {createdCount > 0 ? "🔥" : "💤"}
-            </p>
-            <p className="text-xs text-slate-400 mt-1">
-              {createdCount > 0 ? "Active creator" : "Get started"}
-            </p>
-          </div>
-          <div className="h-12 w-12 rounded-xl bg-amber-500/20 flex items-center justify-center">
-            <svg
-              width="24"
-              height="24"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              className="text-amber-400"
-            >
-              <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
             </svg>
           </div>
         </div>

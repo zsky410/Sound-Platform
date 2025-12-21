@@ -63,20 +63,6 @@ const SearchIcon = () => (
   </svg>
 );
 
-const HeartIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
-  </svg>
-);
-
-const SettingsIcon = () => (
-  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-    <circle cx="12" cy="12" r="3"/>
-    <path d="M12 1v6m0 6v6m5.66-13.66l-4.24 4.24m-2.82 2.82l-4.24 4.24M23 12h-6m-6 0H1m18.36 5.64l-4.24-4.24m-2.82-2.82l-4.24-4.24"/>
-  </svg>
-);
-
-
 const MusicIcon = () => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
     <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
@@ -85,7 +71,19 @@ const MusicIcon = () => (
 
 export function AppShell({ children }: AppShellProps) {
   const { searchQuery, setSearchQuery } = useSearch();
-  const { currentSong, isPlaying, togglePlay, audioRef } = usePlayer();
+  const {
+    currentSong,
+    isPlaying,
+    togglePlay,
+    nextSong,
+    previousSong,
+    volume,
+    setVolume,
+    audioRef,
+    isDemoMode,
+    demoDuration,
+    demoEnded,
+  } = usePlayer();
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
@@ -205,15 +203,8 @@ export function AppShell({ children }: AppShellProps) {
 
           {/* User Profile & Actions */}
           <div className="flex items-center gap-4">
-            <button className="h-10 w-10 rounded-full bg-[#2a2a2a] hover:bg-slate-700 flex items-center justify-center transition-colors">
-              <HeartIcon />
-            </button>
-            <button className="h-10 w-10 rounded-full bg-[#2a2a2a] hover:bg-slate-700 flex items-center justify-center transition-colors">
-              <SettingsIcon />
-            </button>
-
             {/* Connect Button with Thirdweb popup */}
-            <div className="pl-4 border-l border-slate-700/50" suppressHydrationWarning>
+            <div suppressHydrationWarning>
               <ConnectButton client={client} chain={chain} />
             </div>
           </div>
@@ -236,7 +227,7 @@ export function AppShell({ children }: AppShellProps) {
 
           {/* Currently Playing */}
           <div className="flex items-center gap-4 min-w-0 flex-1">
-            <div className="h-14 w-14 rounded-lg bg-gradient-to-br from-slate-700 to-slate-900 flex-shrink-0 shadow-lg overflow-hidden">
+            <div className="relative h-14 w-14 rounded-lg bg-gradient-to-br from-slate-700 to-slate-900 flex-shrink-0 shadow-lg overflow-hidden">
               {currentSong?.coverUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -247,6 +238,14 @@ export function AppShell({ children }: AppShellProps) {
               ) : (
                 <div className="h-full w-full flex items-center justify-center text-slate-600 text-xs">
                   <MusicIcon />
+                </div>
+              )}
+              {/* Demo badge on cover */}
+              {isDemoMode && currentSong && (
+                <div className="absolute inset-0 bg-yellow-500/20 flex items-center justify-center">
+                  <span className="text-[8px] font-bold text-yellow-400 bg-black/50 px-1 rounded">
+                    DEMO
+                  </span>
                 </div>
               )}
             </div>
@@ -263,7 +262,12 @@ export function AppShell({ children }: AppShellProps) {
           {/* Playback Controls */}
           <div className="flex flex-col items-center gap-2 flex-1 max-w-2xl px-8">
             <div className="flex items-center gap-6">
-              <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+              <button
+                onClick={previousSong}
+                disabled={!currentSong}
+                className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Previous song"
+              >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
                 </svg>
@@ -272,6 +276,7 @@ export function AppShell({ children }: AppShellProps) {
                 onClick={togglePlay}
                 disabled={!currentSong}
                 className="h-11 w-11 flex items-center justify-center rounded-full bg-white hover:bg-slate-100 transition-all shadow-lg hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+                title={isPlaying ? "Pause" : "Play"}
               >
                 {isPlaying ? (
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="black">
@@ -283,7 +288,12 @@ export function AppShell({ children }: AppShellProps) {
                   </svg>
                 )}
               </button>
-              <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+              <button
+                onClick={nextSong}
+                disabled={!currentSong}
+                className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                title="Next song"
+              >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M16 18h2V6h-2zM6 18l8.5-6L6 6z"/>
                 </svg>
@@ -293,34 +303,69 @@ export function AppShell({ children }: AppShellProps) {
             <div className="w-full flex items-center gap-3">
               <span className="text-xs text-slate-500 w-10 text-right">{formatTime(currentTime)}</span>
               <div
-                className="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden cursor-pointer hover:h-2 transition-all"
+                className="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden cursor-pointer hover:h-2 transition-all relative"
                 onClick={handleSeek}
               >
+                {/* Demo limit indicator */}
+                {isDemoMode && duration > demoDuration && (
+                  <div
+                    className="absolute top-0 h-full w-0.5 bg-yellow-500 z-10"
+                    style={{ left: `${(demoDuration / duration) * 100}%` }}
+                    title={`Demo limit: ${formatTime(demoDuration)}`}
+                  />
+                )}
                 <div
-                  className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full"
+                  className={`h-full rounded-full ${isDemoMode ? 'bg-gradient-to-r from-yellow-500 to-yellow-400' : 'bg-gradient-to-r from-emerald-500 to-emerald-400'}`}
                   style={{ width: `${duration > 0 && isFinite(duration) ? (currentTime / duration) * 100 : 0}%` }}
                 ></div>
               </div>
-              <span className="text-xs text-slate-500 w-10">{formatTime(duration)}</span>
+              <span className="text-xs text-slate-500 w-10">
+                {isDemoMode && duration > demoDuration
+                  ? formatTime(demoDuration)
+                  : formatTime(duration)}
+              </span>
             </div>
           </div>
 
           {/* Additional Controls */}
-          <div className="flex items-center gap-4 flex-1 justify-end">
-            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
-              <HeartIcon />
-            </button>
-            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="m1 14 4-4-4-4M5 14l4-4-4-4"/>
-                <path d="M17 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
-              </svg>
-            </button>
-            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M11 5L6 9H2v6h4l5 4V5zM19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>
-              </svg>
-            </button>
+          <div className="flex items-center gap-3 flex-1 justify-end">
+            {/* Volume Control */}
+            <div className="flex items-center gap-2 group">
+              <button
+                onClick={() => setVolume(volume > 0 ? 0 : 1)}
+                className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white"
+                title={volume > 0 ? "Mute" : "Unmute"}
+              >
+                {volume === 0 ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/>
+                  </svg>
+                ) : volume < 0.5 ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07"/>
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M11 5L6 9H2v6h4l5 4V5zM19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                  </svg>
+                )}
+              </button>
+              <div className="w-24 h-8 flex items-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={volume}
+                  onChange={(e) => setVolume(parseFloat(e.target.value))}
+                  className="w-full h-1.5 bg-slate-700 rounded-lg appearance-none cursor-pointer"
+                  style={{
+                    background: `linear-gradient(to right, rgb(16, 185, 129) 0%, rgb(16, 185, 129) ${volume * 100}%, rgb(51, 65, 85) ${volume * 100}%, rgb(51, 65, 85) 100%)`,
+                  }}
+                  title={`Volume: ${Math.round(volume * 100)}%`}
+                />
+              </div>
+            </div>
           </div>
         </footer>
       </div>

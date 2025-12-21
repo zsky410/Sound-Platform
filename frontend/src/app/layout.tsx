@@ -7,6 +7,7 @@ import { AppShell } from "@/components/AppShell";
 import { PlayerProvider } from "@/contexts/PlayerContext";
 import { FavouriteProvider } from "@/contexts/FavouriteContext";
 import { SearchProvider } from "@/contexts/SearchContext";
+import { ToastProvider } from "@/contexts/ToastContext";
 import { SuppressWarnings } from "@/components/SuppressWarnings";
 
 const geistSans = Geist({
@@ -30,16 +31,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-950 text-slate-50`}
+        suppressHydrationWarning
       >
         <ThirdwebProvider client={client} activeChain={chain}>
           <SuppressWarnings />
           <PlayerProvider>
             <FavouriteProvider>
               <SearchProvider>
-                <AppShell>{children}</AppShell>
+                <ToastProvider>
+                  <AppShell>{children}</AppShell>
+                </ToastProvider>
               </SearchProvider>
             </FavouriteProvider>
           </PlayerProvider>

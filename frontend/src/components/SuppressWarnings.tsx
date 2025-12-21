@@ -11,10 +11,19 @@ export function SuppressWarnings() {
     const shouldSuppress = (message: string): boolean => {
       const lowerMessage = message.toLowerCase();
       return (
+        // Button nesting warnings from Thirdweb
         lowerMessage.includes("cannot be a descendant of <button>") ||
         lowerMessage.includes("cannot contain a nested <button>") ||
         (lowerMessage.includes("button") && lowerMessage.includes("descendant")) ||
-        (lowerMessage.includes("hydration") && lowerMessage.includes("button"))
+        (lowerMessage.includes("button") && lowerMessage.includes("nested")) ||
+        // Hydration warnings (often caused by browser extensions)
+        lowerMessage.includes("hydration") ||
+        lowerMessage.includes("didn't match") ||
+        lowerMessage.includes("server rendered") ||
+        lowerMessage.includes("__processed_") ||
+        lowerMessage.includes("bis_register") ||
+        // React hydration mismatch
+        lowerMessage.includes("a tree hydrated but some attributes")
       );
     };
 

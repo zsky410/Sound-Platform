@@ -96,3 +96,76 @@ audio::-webkit-media-controls-panel {
   -webkit-mask-image: linear-gradient(to top, rgba(0,0,0,0.3) 0%, transparent 50%);
   pointer-events: none;
 }
+
+/* Toast animation */
+@keyframes slide-down {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -20px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.animate-slide-down {
+  animation: slide-down 0.3s ease-out;
+}
+
+/* Vertical range input styling */
+.volume-slider-vertical {
+  -webkit-appearance: slider-vertical;
+  appearance: slider-vertical;
+  writing-mode: bt-lr; /* IE */
+  -webkit-appearance: slider-vertical;
+  width: 6px;
+  height: 96px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.volume-slider-vertical::-webkit-slider-track {
+  width: 6px;
+  background: rgb(51, 65, 85);
+  border-radius: 3px;
+}
+
+.volume-slider-vertical::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(16, 185, 129);
+  cursor: pointer;
+  margin-left: -4px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  transition: background 0.2s;
+}
+
+.volume-slider-vertical::-webkit-slider-thumb:hover {
+  background: rgb(5, 150, 105);
+}
+
+.volume-slider-vertical::-moz-range-track {
+  width: 6px;
+  background: rgb(51, 65, 85);
+  border-radius: 3px;
+  border: none;
+}
+
+.volume-slider-vertical::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgb(16, 185, 129);
+  cursor: pointer;
+  border: none;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+  transition: background 0.2s;
+}
+
+.volume-slider-vertical::-moz-range-thumb:hover {
+  background: rgb(5, 150, 105);
+}
