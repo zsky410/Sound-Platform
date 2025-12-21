@@ -1,7 +1,7 @@
 import { getContract } from "thirdweb";
 import { chain, client } from "./thirdweb";
 
-export const CONTRACT_ADDRESS = "0x2211F883fe452D301F53CdBB5FA7c1c92e4cFab4";
+export const CONTRACT_ADDRESS = "0x405bF0a7B5478852F9b02C85FAFB7d1F14B554bD";
 
 export const CONTRACT_ABI = [
   {
@@ -46,6 +46,25 @@ export const CONTRACT_ABI = [
       },
     ],
     name: "SongCreated",
+    type: "event",
+  },
+  {
+    anonymous: false,
+    inputs: [
+      {
+        indexed: true,
+        internalType: "uint256",
+        name: "songId",
+        type: "uint256",
+      },
+      {
+        indexed: true,
+        internalType: "address",
+        name: "creator",
+        type: "address",
+      },
+    ],
+    name: "SongDeleted",
     type: "event",
   },
   {
@@ -133,6 +152,19 @@ export const CONTRACT_ABI = [
     type: "function",
   },
   {
+    inputs: [
+      {
+        internalType: "uint256",
+        name: "_songId",
+        type: "uint256",
+      },
+    ],
+    name: "deleteSong",
+    outputs: [],
+    stateMutability: "nonpayable",
+    type: "function",
+  },
+  {
     inputs: [],
     name: "getAllSongs",
     outputs: [
@@ -172,6 +204,11 @@ export const CONTRACT_ABI = [
             internalType: "uint256",
             name: "salesCount",
             type: "uint256",
+          },
+          {
+            internalType: "bool",
+            name: "isDeleted",
+            type: "bool",
           },
         ],
         internalType: "struct SoundPlatform.Song[]",
@@ -299,6 +336,11 @@ export const CONTRACT_ABI = [
         internalType: "uint256",
         name: "salesCount",
         type: "uint256",
+      },
+      {
+        internalType: "bool",
+        name: "isDeleted",
+        type: "bool",
       },
     ],
     stateMutability: "view",

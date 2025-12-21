@@ -69,7 +69,6 @@ export default function SongPage() {
     try {
       const s: any = songData;
       setSong({
-        id: songId,
         id: BigInt(s.id ?? s[0] ?? songId),
         creator: (s.creator ?? s[1]) as string,
         audioUrl: (s.audioUrl ?? s[2]) as string,
@@ -109,65 +108,90 @@ export default function SongPage() {
   }
 
   return (
-    <div className="flex-1 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 min-h-screen">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px  -4 border-b border-slate-800/60 backdrop-blur">
-        <div className="flex items-center gap-2">
+    <div className="mx-auto max-w-7xl">
+      <div className="mb-6 flex items-center gap-4">
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="h-8 w-8 rounded-full bg-slate-800 flex items-center justify-center text-slate-200 hover:bg-slate-700"
+          className="h-10 w-10 rounded-full bg-[#2a2a2a] hover:bg-slate-700 flex items-center justify-center text-slate-200 transition-colors"
           >
-            ←
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M19 12H5M12 19l-7-7 7-7"/>
+          </svg>
           </button>
           <div>
-            <div className="text-sm font-semibold tracking-tight">
-              Chi tiết bài hát
-            </div>
-            <div className="text-[11px] text-slate-400">
-              <Link href="/">Quay lại danh sách</Link>
-            </div>
-          </div>
+          <h1 className="text-2xl font-bold">Song Details</h1>
+          <p className="text-xs text-slate-400">
+            <Link href="/" className="hover:text-emerald-400 transition">← Back to library</Link>
+          </p>
         </div>
-        <ConnectButton client={client} chain={chain} />
       </div>
-      <main className="mx-auto max-width max-w-4xl px  -4 py-8">
+
         {loadingSong && (
-          <p className="text-slate-400 text-sm">Đang tải bài hát...</p>
+        <div className="text-center py-20">
+          <div className="inline-block h-12 w-12 animate-spin rounded-full border-4 border-slate-700 border-t-emerald-500 mb-4"></div>
+          <p className="text-slate-400">Loading song...</p>
+        </div>
         )}
+
         {!song && !loadingSong && (
-          <p className="text-slate-400 text-sm">Không tìm thấy bài hát.</p>
-        )}
+        <div className="text-center py-20 rounded-2xl bg-[#2a2a2a] border border-slate-800/50">
+          <div className="inline-flex h-20 w-20 items-center justify-center rounded-full bg-slate-800/50 mb-4">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="12" cy="12" r="10"/>
+              <line x1="12" y1="8" x2="12" y2="12"/>
+              <line x1="12" y1="16" x2="12.01" y2="16"/>
+            </svg>
+          </div>
+          <p className="text-slate-400">Song not found.</p>
+        </div>
+      )}
+
         {song && (
-          <div className="grid gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-            <div className="space-y-4">
-              <div className="rounded-2xl overflow-hidden border border-slate-800 bg-slate-900/70">
-                <div className="aspect-square bg-slate-800">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+          {/* Song Info Card */}
+            <div className="space-y-6">
+            <div className="rounded-3xl overflow-hidden border border-slate-800/50 bg-[#2a2a2a] shadow-2xl">
+              <div className="relative aspect-square bg-slate-800">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={song.coverUrl}
                     alt={song.title}
                     className="h-full w-full object-cover"
                   />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
                 </div>
-                <div className="p-4 space-y-2">
-                  <h1 className="text-2rem font-semibold">
+              <div className="p-6 space-y-4">
+                <div>
+                  <h1 className="text-3xl font-bold mb-2 bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
                     {song.title || `Song #${song.id.toString()}`}
                   </h1>
-                  <p className="text-sm text-slate-400 break-all">
-                    Creator: {song.creator}
+                  <p className="text-sm text-slate-400 break-all font-mono bg-slate-800/50 rounded-lg px-3 py-2">
+                    {song.creator}
                   </p>
-                  <p className="text-sm text-slate-400">
-                    Giá: <span className="text-emerald-400 font-semibold">{Number(song.price) / 1e18} ETH</span>
-                    {" • "}
-                    Đã bán: {song.salesCount.toString()}
-                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4">
+                    <p className="text-xs text-emerald-400 font-bold uppercase tracking-wider mb-1">Price</p>
+                    <p className="text-2xl font-bold text-white">{Number(song.price) / 1e18}</p>
+                    <p className="text-xs text-slate-400">ETH</p>
+                  </div>
+                  <div className="rounded-xl bg-purple-500/10 border border-purple-500/30 p-4">
+                    <p className="text-xs text-purple-400 font-bold uppercase tracking-wider mb-1">Sales</p>
+                    <p className="text-2xl font-bold text-white">{song.salesCount.toString()}</p>
+                    <p className="text-xs text-slate-400">Total</p>
+                  </div>
+                </div>
+
                   <audio
                     controls
                     src={song.audioUrl}
-                    className="w-full mt-2"
+                  className="w-full mt-4 rounded-xl"
                   />
+
                   <TransactionButton
-                    className="mt-3 w-full rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-400 transition"
+                  className="mt-4 w-full rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-400 hover:to-emerald-500 px-6 py-4 text-base font-bold text-white transition-all shadow-lg shadow-emerald-500/30 hover:shadow-emerald-500/50"
                     transaction={() =>
                       prepareContractCall({
                         contract,
@@ -177,27 +201,34 @@ export default function SongPage() {
                       })
                     }
                     onTransactionConfirmed={async () => {
-                      // refetch song and comments after purchase
-                      await readContract({
-                        contract,
-                        method: "buySong",
-                        params: [song.id],
-                      });
                       await refetchComments();
                     }}
                   >
-                    Mua bài hát
+                  🛒 Purchase Song
                   </TransactionButton>
                 </div>
+            </div>
+          </div>
+
+          {/* Comments Section */}
+          <div className="rounded-3xl bg-[#2a2a2a] border border-slate-800/50 p-6 flex flex-col shadow-xl max-h-[800px]">
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-xl font-bold">Comments</h2>
+              <div className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/30">
+                <span className="text-sm font-bold text-emerald-400">{comments.length}</span>
               </div>
             </div>
-            <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-4 flex flex-col">
-              <h2 className="text-lg font-semibold mb-2">Bình luận</h2>
-              <div className="flex-1 overflow-y-auto space-y-3 mb-3">
+
+            <div className="flex-1 overflow-y-auto space-y-3 mb-4 pr-2">
                 {comments.length === 0 ? (
-                  <p className="text-sm text-slate-500">
-                    Chưa có comment nào. Hãy là người đầu tiên!
-                  </p>
+                <div className="text-center py-12">
+                  <div className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-slate-800/50 mb-4">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+                    </svg>
+                  </div>
+                  <p className="text-slate-500">No comments yet. Be the first!</p>
+                </div>
                 ) : (
                   comments.map((c, idx) => {
                     const shortAddr = `${c.commenter.slice(0, 6)}...${c.commenter.slice(-4)}`;
@@ -205,42 +236,54 @@ export default function SongPage() {
                     return (
                       <div
                         key={`${c.commenter}-${idx}-${c.timestamp.toString()}`}
-                        className="rounded-xl border border-slate-800 bg-slate-950 px-3 py-2"
-                      >
-                        <div className="flex items-center justify-between text-[11px] text-slate-400">
-                          <span>{shortAddr}</span>
-                          <span>
+                      className="rounded-xl border border-slate-700/50 bg-[#1a1a1a] p-4 hover:bg-[#252525] transition-colors"
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="h-10 w-10 rounded-full bg-gradient-to-br from-purple-500 to-pink-500 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                          {c.commenter.slice(2, 4).toUpperCase()}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-xs font-mono text-slate-400">{shortAddr}</span>
+                            <span className="text-[10px] text-slate-500">
                             {date.toLocaleDateString()} {date.toLocaleTimeString()}
                           </span>
                         </div>
-                        <p className="mt-1 text-xs text-slate-100 whitespace-pre-wrap">
+                          <p className="text-sm text-slate-200 whitespace-pre-wrap break-words">
                           {c.content}
                         </p>
+                        </div>
+                      </div>
                       </div>
                     );
                   })
                 )}
               </div>
-              <div className="border-t border-slate-800 pt-3 space-y-2">
+
+            <div className="border-t border-slate-700/50 pt-4 space-y-3">
                 {!account?.address ? (
-                  <p className="text-xs text-slate-500">
-                    Hãy kết nối ví để bình luận.
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3">
+                  <p className="text-xs text-amber-400 font-medium">
+                    ⚠️ Connect your wallet to comment.
                   </p>
+                </div>
                 ) : !canComment ? (
-                  <p className="text-xs text-slate-500">
-                    Bạn cần mua bài hát này trước khi có thể comment.
+                <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3">
+                  <p className="text-xs text-amber-400 font-medium">
+                    🔒 Purchase this song to leave a comment.
                   </p>
+                </div>
                 ) : null}
-                <div className="flex items-center gap-2">
+              <div className="flex items-end gap-3">
                   <textarea
-                    rows={2}
-                    className="flex-1 rounded-lg bg-slate-900 border border-slate-700 px-3 py-2 text-xs outline-none focus:ring-2 focus:ring-emerald-500"
-                    placeholder="Viết bình luận..."
+                  rows={3}
+                  className="flex-1 rounded-xl bg-[#1a1a1a] border border-slate-700/50 px-4 py-3 text-sm text-white placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-emerald-500/50 resize-none transition-all"
+                  placeholder="Write a comment..."
                     value={content}
                     onChange={(e) => setContent(e.target.value)}
                   />
                   <TransactionButton
-                    className="h-full min-h-[40px] rounded-lg bg-emerald-500 px-3 py-2 text-xs font-medium text-white hover:bg-emerald-400 transition"
+                  className="rounded-xl bg-emerald-500 hover:bg-emerald-400 px-5 py-3 text-sm font-bold text-white transition-all shadow-lg shadow-emerald-500/30 disabled:opacity-50 disabled:cursor-not-allowed"
                     disabled={!canPost}
                     transaction={() =>
                       prepareContractCall({
@@ -254,14 +297,13 @@ export default function SongPage() {
                       refetchComments();
                     }}
                   >
-                    Gửi
+                  Send
                   </TransactionButton>
                 </div>
               </div>
             </div>
           </div>
         )}
-      </main>
     </div>
   );
 }

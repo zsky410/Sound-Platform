@@ -4,6 +4,10 @@ import "./globals.css";
 import { ThirdwebProvider } from "thirdweb/react";
 import { chain, client } from "@/lib/thirdweb";
 import { AppShell } from "@/components/AppShell";
+import { PlayerProvider } from "@/contexts/PlayerContext";
+import { FavouriteProvider } from "@/contexts/FavouriteContext";
+import { SearchProvider } from "@/contexts/SearchContext";
+import { SuppressWarnings } from "@/components/SuppressWarnings";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -31,7 +35,14 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-950 text-slate-50`}
       >
         <ThirdwebProvider client={client} activeChain={chain}>
-          <AppShell>{children}</AppShell>
+          <SuppressWarnings />
+          <PlayerProvider>
+            <FavouriteProvider>
+              <SearchProvider>
+                <AppShell>{children}</AppShell>
+              </SearchProvider>
+            </FavouriteProvider>
+          </PlayerProvider>
         </ThirdwebProvider>
       </body>
     </html>

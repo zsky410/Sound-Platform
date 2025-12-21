@@ -5,12 +5,23 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ConnectButton } from "thirdweb/react";
 import { client, chain } from "@/lib/thirdweb";
+import { useState, useEffect } from "react";
+import { usePlayer } from "@/contexts/PlayerContext";
+import { useSearch } from "@/contexts/SearchContext";
 
 type AppShellProps = {
   children: ReactNode;
 };
 
-function NavItem({ href, label }: { href: string; label: string }) {
+function NavItem({
+  href,
+  label,
+  icon
+}: {
+  href: string;
+  label: string;
+  icon: ReactNode;
+}) {
   const pathname = usePathname();
   const active =
     pathname === href || (href !== "/" && pathname?.startsWith(href));
@@ -18,95 +29,297 @@ function NavItem({ href, label }: { href: string; label: string }) {
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm transition ${
+      className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition-all ${
         active
-          ? "bg-slate-800 text-slate-50"
-          : "text-slate-400 hover:text-slate-100 hover:bg-slate-800/60"
+          ? "bg-slate-800 text-white shadow-lg shadow-slate-900/50"
+          : "text-slate-400 hover:text-white hover:bg-slate-800/60"
       }`}
     >
-      <span
-        className={`h-5 w-5 rounded-sm border flex items-center justify-center text-[10px] ${
-          active ? "border-emerald-400 text-emerald-300" : "border-slate-600"
-        }`}
-      >
-        {label[0]}
-      </span>
+      <span className={active ? "text-emerald-400" : ""}>{icon}</span>
       <span>{label}</span>
     </Link>
   );
 }
 
+// Icons as SVG components
+const HomeIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+    <polyline points="9 22 9 12 15 12 15 22"/>
+  </svg>
+);
+
+const UserIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+    <circle cx="12" cy="7" r="4"/>
+  </svg>
+);
+
+const SearchIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <circle cx="11" cy="11" r="8"/>
+    <path d="m21 21-4.35-4.35"/>
+  </svg>
+);
+
+const HeartIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+  </svg>
+);
+
+const SettingsIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+    <circle cx="12" cy="12" r="3"/>
+    <path d="M12 1v6m0 6v6m5.66-13.66l-4.24 4.24m-2.82 2.82l-4.24 4.24M23 12h-6m-6 0H1m18.36 5.64l-4.24-4.24m-2.82-2.82l-4.24-4.24"/>
+  </svg>
+);
+
+
+const MusicIcon = () => (
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/>
+  </svg>
+);
+
 export function AppShell({ children }: AppShellProps) {
+  const { searchQuery, setSearchQuery } = useSearch();
+  const { currentSong, isPlaying, togglePlay, audioRef } = usePlayer();
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const audio = audioRef?.current;
+    if (!audio) return;
+
+    const updateTime = () => {
+      setCurrentTime(audio.currentTime);
+    };
+
+    const updateDuration = () => {
+      if (isFinite(audio.duration)) {
+        setDuration(audio.duration);
+      }
+    };
+
+    const handleLoadedMetadata = () => {
+      if (isFinite(audio.duration)) {
+        console.log("Loaded metadata, duration:", audio.duration);
+        setDuration(audio.duration);
+      }
+    };
+
+    const handleCanPlay = () => {
+      if (isFinite(audio.duration)) {
+        console.log("Can play, duration:", audio.duration);
+        setDuration(audio.duration);
+      }
+    };
+
+    audio.addEventListener("timeupdate", updateTime);
+    audio.addEventListener("loadedmetadata", handleLoadedMetadata);
+    audio.addEventListener("durationchange", updateDuration);
+    audio.addEventListener("canplay", handleCanPlay);
+
+    // Initialize if already loaded
+    if (isFinite(audio.duration)) {
+      setDuration(audio.duration);
+    }
+
+    return () => {
+      audio.removeEventListener("timeupdate", updateTime);
+      audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
+      audio.removeEventListener("durationchange", updateDuration);
+      audio.removeEventListener("canplay", handleCanPlay);
+    };
+  }, [audioRef, currentSong]);
+
+  const formatTime = (time: number) => {
+    if (!isFinite(time)) return "0:00";
+    const minutes = Math.floor(time / 60);
+    const seconds = Math.floor(time % 60);
+    return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  };
+
+  const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!audioRef?.current) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const percent = (e.clientX - rect.left) / rect.width;
+    audioRef.current.currentTime = percent * duration;
+  };
+
   return (
-    <div className="h-screen w-full bg-gradient-to-br from-black via-slate-950 to-slate-900 text-slate-100 flex">
-      <aside className="hidden md:flex w-64 flex-col bg-black/70 border-r border-slate-800 p-4 space-y-6">
-        <div className="flex items-center gap-3 px-1">
-          <div className="h-9 w-9 rounded-full bg-emerald-400 flex items-center justify-center text-black font-bold">
-            SP
+    <div className="h-screen w-full bg-[#0f0f0f] text-slate-100 flex overflow-hidden">
+      {/* Sidebar */}
+      <aside className="hidden md:flex w-64 flex-col bg-[#1a1a1a] border-r border-slate-800/50 p-5 space-y-8">
+        {/* Logo */}
+        <div className="flex items-center gap-3 px-2">
+          <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30">
+            <MusicIcon />
           </div>
           <div>
-            <div className="text-sm font-semibold tracking-tight">
-              Sound Platform
+            <div className="text-lg font-bold tracking-tight text-emerald-400">
+              RhythmoTune
             </div>
-            <div className="text-[11px] text-slate-500">
-              Web3 Music Marketplace
+            <div className="text-[10px] text-slate-500 uppercase tracking-wider">
+              Web3 Music
             </div>
           </div>
         </div>
-        <nav className="space-y-1">
-          <NavItem href="/" label="Home" />
-          <NavItem href="/profile" label="Profile" />
+
+        {/* Navigation */}
+        <nav className="space-y-2 flex-1">
+          <NavItem href="/" label="Home" icon={<HomeIcon />} />
+          <NavItem href="/profile" label="Profile" icon={<UserIcon />} />
         </nav>
-        <div className="mt-auto pt-4 text-[11px] text-slate-500 border-t border-slate-800">
-          <p>Sepolia • Ethereum</p>
-          <p className="mt-1">© {new Date().getFullYear()} Sound Platform</p>
+
+        {/* Footer */}
+        <div className="pt-4 border-t border-slate-800/50">
+          <div className="px-2 text-[10px] text-slate-600">
+            <p>Sepolia Testnet</p>
+            <p className="mt-1">© {new Date().getFullYear()} RhythmoTune</p>
+          </div>
         </div>
       </aside>
-      <div className="flex-1 flex flex-col">
-        <header className="flex items-center justify-between px-4 py-3 border-b border-slate-800 bg-black/60 backdrop-blur">
-          <div className="flex items-center gap-3">
-            <div className="md:hidden">
-              <div className="h-8 w-8 rounded-full bg-emerald-400 flex items-center justify-center text-black font-bold text-xs">
-                SP
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Header */}
+        <header className="flex items-center justify-between px-6 py-4 border-b border-slate-800/50 bg-[#1a1a1a]/80 backdrop-blur-xl">
+          {/* Search Bar */}
+          <div className="flex-1 max-w-md">
+            <div className="relative">
+              <input
+                type="text"
+                placeholder="Search for a song"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 rounded-full bg-[#2a2a2a] border border-slate-700/50 text-sm text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 transition-all"
+              />
+              <div className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none">
+                <SearchIcon />
               </div>
             </div>
-            <div>
-              <h1 className="text-sm font-semibold tracking-tight">
-                Sound Platform
-              </h1>
-              <p className="text-[11px] text-slate-500">
-                Upload, bán và nghe nhạc on-chain
-              </p>
-            </div>
           </div>
-          <div className="flex items-center gap-3">
-            <ConnectButton client={client} chain={chain} />
+
+          {/* User Profile & Actions */}
+          <div className="flex items-center gap-4">
+            <button className="h-10 w-10 rounded-full bg-[#2a2a2a] hover:bg-slate-700 flex items-center justify-center transition-colors">
+              <HeartIcon />
+            </button>
+            <button className="h-10 w-10 rounded-full bg-[#2a2a2a] hover:bg-slate-700 flex items-center justify-center transition-colors">
+              <SettingsIcon />
+            </button>
+
+            {/* Connect Button with Thirdweb popup */}
+            <div className="pl-4 border-l border-slate-700/50" suppressHydrationWarning>
+              <ConnectButton client={client} chain={chain} />
+            </div>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto px-4 pt-4 pb-24">
+
+        {/* Main Content Area */}
+        <main className="flex-1 overflow-y-auto px-6 py-6">
           {children}
         </main>
-        <footer className="h-20 border-t border-slate-800 bg-black/80 backdrop-blur flex items-center justify-between px-6">
-          <div className="flex items-center gap-3 text-xs text-slate-400">
-            <div className="h-10 w-10 rounded-md bg-slate-800" />
-            <div>
-              <div className="text-[13px] font-medium text-slate-100">
-                Đang phát (demo)
+
+        {/* Bottom Player */}
+        <footer className="h-24 border-t border-slate-800/50 bg-[#1a1a1a]/95 backdrop-blur-xl flex items-center justify-between px-8">
+          {/* Hidden audio element */}
+          <audio
+            ref={audioRef}
+            src={currentSong?.audioUrl || undefined}
+            preload="metadata"
+            onError={(e) => console.error("Audio error:", e)}
+          />
+
+          {/* Currently Playing */}
+          <div className="flex items-center gap-4 min-w-0 flex-1">
+            <div className="h-14 w-14 rounded-lg bg-gradient-to-br from-slate-700 to-slate-900 flex-shrink-0 shadow-lg overflow-hidden">
+              {currentSong?.coverUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={currentSong.coverUrl}
+                  alt={currentSong.title}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center text-slate-600 text-xs">
+                  <MusicIcon />
+                </div>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-semibold text-white truncate">
+                {currentSong?.title || "No song playing"}
               </div>
-              <div className="text-[11px] text-slate-500">
-                Chọn một bài hát để nghe
+              <div className="text-xs text-slate-500 truncate">
+                {currentSong ? `${currentSong.creator.slice(0, 6)}...${currentSong.creator.slice(-4)}` : "Select a song to start"}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-4 text-slate-300">
-            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-800 transition">
-              ◀
+
+          {/* Playback Controls */}
+          <div className="flex flex-col items-center gap-2 flex-1 max-w-2xl px-8">
+            <div className="flex items-center gap-6">
+              <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
+                </svg>
+              </button>
+              <button
+                onClick={togglePlay}
+                disabled={!currentSong}
+                className="h-11 w-11 flex items-center justify-center rounded-full bg-white hover:bg-slate-100 transition-all shadow-lg hover:scale-105 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isPlaying ? (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="black">
+                    <path d="M6 4h4v16H6zM14 4h4v16h-4z"/>
+                  </svg>
+                ) : (
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="black">
+                    <path d="M8 5v14l11-7z"/>
+                  </svg>
+                )}
+              </button>
+              <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                  <path d="M16 18h2V6h-2zM6 18l8.5-6L6 6z"/>
+                </svg>
+              </button>
+            </div>
+            {/* Progress Bar */}
+            <div className="w-full flex items-center gap-3">
+              <span className="text-xs text-slate-500 w-10 text-right">{formatTime(currentTime)}</span>
+              <div
+                className="flex-1 h-1.5 bg-slate-700 rounded-full overflow-hidden cursor-pointer hover:h-2 transition-all"
+                onClick={handleSeek}
+              >
+                <div
+                  className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full"
+                  style={{ width: `${duration > 0 && isFinite(duration) ? (currentTime / duration) * 100 : 0}%` }}
+                ></div>
+              </div>
+              <span className="text-xs text-slate-500 w-10">{formatTime(duration)}</span>
+            </div>
+          </div>
+
+          {/* Additional Controls */}
+          <div className="flex items-center gap-4 flex-1 justify-end">
+            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+              <HeartIcon />
             </button>
-            <button className="h-9 w-9 flex items-center justify-center rounded-full bg-slate-100 text-black text-xs font-semibold hover:bg-white transition">
-              ▶
+            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="m1 14 4-4-4-4M5 14l4-4-4-4"/>
+                <path d="M17 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/>
+              </svg>
             </button>
-            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-800 transition">
-              ▶|
+            <button className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-slate-700/50 transition-colors text-slate-400 hover:text-white">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M11 5L6 9H2v6h4l5 4V5zM19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>
+              </svg>
             </button>
           </div>
         </footer>

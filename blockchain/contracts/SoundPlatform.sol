@@ -10,6 +10,7 @@ contract SoundPlatform {
         string title;
         uint256 price;
         uint256 salesCount;
+        bool isDeleted;
     }
 
     struct Comment {
@@ -26,6 +27,7 @@ contract SoundPlatform {
     event SongCreated(uint256 indexed songId, address indexed creator, string title);
     event SongPurchased(uint256 indexed songId, address indexed buyer);
     event CommentAdded(uint256 indexed songId, address indexed commenter);
+    event SongDeleted(uint256 indexed songId, address indexed creator);
 
     function createSong(
         string memory _audioUrl,
@@ -43,7 +45,8 @@ contract SoundPlatform {
             coverUrl: _coverUrl,
             title: _title,
             price: _price,
-            salesCount: 0
+            salesCount: 0,
+            isDeleted: false
         });
 
         emit SongCreated(newSongId, msg.sender, _title);
@@ -52,11 +55,12 @@ contract SoundPlatform {
 
     function buySong(uint256 _songId) external payable {
         Song storage song = songs[_songId];
+        require(!song.isDeleted, "Song has been deleted");
         require(msg.value == song.price, "Wrong price");
         require(msg.sender != song.creator, "Cannot buy own song");
 
-        uint256 creatorAmount = (msg.value * 98) / 100;
-        payable(song.creator).transfer(creatorAmount);
+        // Chuyển 100% cho creator
+        payable(song.creator).transfer(msg.value);
 
         songOwners[_songId].push(msg.sender);
         song.salesCount++;
@@ -64,7 +68,19 @@ contract SoundPlatform {
         emit SongPurchased(_songId, msg.sender);
     }
 
+    function deleteSong(uint256 _songId) external {
+        Song storage song = songs[_songId];
+        require(song.creator == msg.sender, "Only creator can delete");
+        require(!song.isDeleted, "Song already deleted");
+        require(song.salesCount == 0, "Cannot delete song with sales");
+
+        song.isDeleted = true;
+
+        emit SongDeleted(_songId, msg.sender);
+    }
+
     function addComment(uint256 _songId, string memory _content) external {
+        require(!songs[_songId].isDeleted, "Song has been deleted");
         require(hasUserPurchased(_songId, msg.sender), "Must purchase first");
 
         songComments[_songId].push(
